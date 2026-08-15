@@ -1,0 +1,25 @@
+# Maven
+target/
+
+# IntelliJ
+.idea/
+*.iml
+
+# Eclipse
+.classpath
+.project
+.settings/
+
+# Logs
+*.log
+
+# Local uploaded documents
+uploads/
+
+# Environment / secrets
+.env
+application-local.properties
+
+# OS
+.DS_Store
+Thumbs.db
