@@ -2,7 +2,10 @@ package docuflow.service;
 
 import docuflow.event.DocumentUploadedEvent;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.support.SendResult;
 import org.springframework.stereotype.Service;
+
+import java.util.concurrent.CompletableFuture;
 
 @Service
 public class DocumentEventProducer {
@@ -13,8 +16,8 @@ public class DocumentEventProducer {
         this.kafkaTemplate = kafkaTemplate;
     }
 
-    public void publishDocumentUploaded(DocumentUploadedEvent event) {
-        kafkaTemplate.send("document.uploaded", event.documentId().toString(), event);
-        System.out.println("Published document.uploaded event: " + event);
+    public CompletableFuture<SendResult<String, DocumentUploadedEvent>> publishDocumentUploaded(DocumentUploadedEvent event) {
+
+        return kafkaTemplate.send("document.uploaded", event.documentId().toString(), event);
     }
 }

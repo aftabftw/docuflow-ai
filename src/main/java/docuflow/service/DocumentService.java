@@ -9,10 +9,10 @@ import docuflow.repository.DocumentRepository;
 import docuflow.repository.UserRepository;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Cacheable;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -26,14 +26,14 @@ public class DocumentService {
 
     private final DocumentRepository documentRepository;
     private final UserRepository userRepository;
-    private final DocumentEventProducer documentEventProducer;
+    private final OutboxService outboxService;
 
     private final Path uploadDirectory = Paths.get("uploads");
 
-    public DocumentService(DocumentRepository documentRepository, UserRepository userRepository, DocumentEventProducer documentEventProducer) {
+    public DocumentService(DocumentRepository documentRepository, UserRepository userRepository, OutboxService outboxService) {
         this.documentRepository = documentRepository;
         this.userRepository = userRepository;
-        this.documentEventProducer = documentEventProducer;
+        this.outboxService = outboxService;
     }
 
     @CacheEvict(value = "userDocuments", key = "#userDetails.username")
@@ -64,11 +64,12 @@ public class DocumentService {
         document.setUser(user);
 
         Document saved = documentRepository.save(document);
-        documentEventProducer.publishDocumentUploaded(new DocumentUploadedEvent(saved.getId(), user.getId()));
+        DocumentUploadedEvent event = new DocumentUploadedEvent(saved.getId(), user.getId());
+        outboxService.createDocumentUploadedEvent(event);
 
         return toResponse(saved);
     }
-
+    @Transactional
     @Cacheable(value = "userDocuments", key = "#userDetails.username")
     public List<DocumentResponse> getMyDocuments(UserDetails userDetails) {
 
