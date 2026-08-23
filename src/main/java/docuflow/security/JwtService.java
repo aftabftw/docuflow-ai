@@ -14,15 +14,12 @@ import java.util.function.Function;
 @Service
 public class JwtService {
 
-    private final String secretKey =
-            "docuflow-super-secret-key-change-this-in-production-123456789";
+    private final String secretKey = "docuflow-super-secret-key-change-this-in-production-123456789";
 
     private final long expiration = 1000 * 60 * 60; // 1 hour
 
     private SecretKey getSigningKey() {
-        return Keys.hmacShaKeyFor(
-                secretKey.getBytes(StandardCharsets.UTF_8)
-        );
+        return Keys.hmacShaKeyFor(secretKey.getBytes(StandardCharsets.UTF_8));
     }
 
     public String generateToken(UserDetails userDetails) {
@@ -30,25 +27,17 @@ public class JwtService {
         return Jwts.builder()
                 .subject(userDetails.getUsername())
                 .issuedAt(new Date())
-                .expiration(
-                        new Date(System.currentTimeMillis() + expiration)
-                )
+                .expiration(new Date(System.currentTimeMillis() + expiration))
                 .signWith(getSigningKey())
                 .compact();
     }
 
     public String extractUsername(String token) {
 
-        return extractClaim(
-                token,
-                Claims::getSubject
-        );
+        return extractClaim(token, Claims::getSubject);
     }
 
-    public <T> T extractClaim(
-            String token,
-            Function<Claims, T> claimsResolver
-    ) {
+    public <T> T extractClaim(String token, Function<Claims, T> claimsResolver) {
 
         Claims claims = Jwts.parser()
                 .verifyWith(getSigningKey())
@@ -59,23 +48,16 @@ public class JwtService {
         return claimsResolver.apply(claims);
     }
 
-    public boolean isTokenValid(
-            String token,
-            UserDetails userDetails
-    ) {
+    public boolean isTokenValid(String token, UserDetails userDetails) {
 
         String username = extractUsername(token);
 
-        return username.equals(userDetails.getUsername())
-                && !isTokenExpired(token);
+        return username.equals(userDetails.getUsername()) && !isTokenExpired(token);
     }
 
     private boolean isTokenExpired(String token) {
 
-        Date expiration = extractClaim(
-                token,
-                Claims::getExpiration
-        );
+        Date expiration = extractClaim(token, Claims::getExpiration);
 
         return expiration.before(new Date());
     }

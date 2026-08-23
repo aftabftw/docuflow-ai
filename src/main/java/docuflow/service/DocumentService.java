@@ -4,11 +4,15 @@ import docuflow.dto.DocumentResponse;
 import docuflow.entity.Document;
 import docuflow.entity.DocumentStatus;
 import docuflow.entity.User;
+import docuflow.event.DocumentUploadedEvent;
 import docuflow.repository.DocumentRepository;
 import docuflow.repository.UserRepository;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -22,87 +26,53 @@ public class DocumentService {
 
     private final DocumentRepository documentRepository;
     private final UserRepository userRepository;
+    private final DocumentEventProducer documentEventProducer;
 
-    private final Path uploadDirectory =
-            Paths.get("uploads");
+    private final Path uploadDirectory = Paths.get("uploads");
 
-    public DocumentService(
-            DocumentRepository documentRepository,
-            UserRepository userRepository
-    ) {
+    public DocumentService(DocumentRepository documentRepository, UserRepository userRepository, DocumentEventProducer documentEventProducer) {
         this.documentRepository = documentRepository;
         this.userRepository = userRepository;
+        this.documentEventProducer = documentEventProducer;
     }
 
-    public DocumentResponse upload(
-            MultipartFile file,
-            UserDetails userDetails
-    ) throws IOException {
-
+    @CacheEvict(value = "userDocuments", key = "#userDetails.username")
+    public DocumentResponse upload(MultipartFile file, UserDetails userDetails) throws IOException {
         if (file.isEmpty()) {
             throw new RuntimeException("File cannot be empty");
         }
-
-        User user = userRepository
-                .findByEmail(userDetails.getUsername())
-                .orElseThrow(() ->
-                        new RuntimeException("User not found"));
+        User user = userRepository.findByEmail(userDetails.getUsername()).orElseThrow(() -> new RuntimeException("User not found"));
 
         Files.createDirectories(uploadDirectory);
 
-        String filename =
-                System.currentTimeMillis()
-                        + "_"
-                        + file.getOriginalFilename();
+        String filename = System.currentTimeMillis() + "_" + file.getOriginalFilename();
 
-        Path destination =
-                uploadDirectory.resolve(filename);
+        Path destination = uploadDirectory.resolve(filename);
 
-        Files.copy(
-                file.getInputStream(),
-                destination
-        );
+        Files.copy(file.getInputStream(), destination);
 
         Document document = new Document();
 
         document.setFilename(filename);
-        document.setOriginalFilename(
-                file.getOriginalFilename()
-        );
-        document.setContentType(
-                file.getContentType()
-        );
-        document.setFileSize(
-                file.getSize()
-        );
-        document.setStoragePath(
-                destination.toString()
-        );
-        document.setStatus(
-                DocumentStatus.UPLOADED
-        );
-        document.setCreatedAt(
-                LocalDateTime.now()
-        );
-        document.setUpdatedAt(
-                LocalDateTime.now()
-        );
+        document.setOriginalFilename(file.getOriginalFilename());
+        document.setContentType(file.getContentType());
+        document.setFileSize(file.getSize());
+        document.setStoragePath(destination.toString());
+        document.setStatus(DocumentStatus.UPLOADED);
+        document.setCreatedAt(LocalDateTime.now());
+        document.setUpdatedAt(LocalDateTime.now());
         document.setUser(user);
 
-        Document saved =
-                documentRepository.save(document);
+        Document saved = documentRepository.save(document);
+        documentEventProducer.publishDocumentUploaded(new DocumentUploadedEvent(saved.getId(), user.getId()));
 
         return toResponse(saved);
     }
 
-    public List<DocumentResponse> getMyDocuments(
-            UserDetails userDetails
-    ) {
+    @Cacheable(value = "userDocuments", key = "#userDetails.username")
+    public List<DocumentResponse> getMyDocuments(UserDetails userDetails) {
 
-        User user = userRepository
-                .findByEmail(userDetails.getUsername())
-                .orElseThrow(() ->
-                        new RuntimeException("User not found"));
+        User user = userRepository.findByEmail(userDetails.getUsername()).orElseThrow(() -> new RuntimeException("User not found"));
 
         return documentRepository
                 .findByUserId(user.getId())
@@ -111,9 +81,7 @@ public class DocumentService {
                 .toList();
     }
 
-    private DocumentResponse toResponse(
-            Document document
-    ) {
+    private DocumentResponse toResponse(Document document) {
 
         return new DocumentResponse(
                 document.getId(),
@@ -122,7 +90,6 @@ public class DocumentService {
                 document.getContentType(),
                 document.getFileSize(),
                 document.getStatus(),
-                document.getCreatedAt()
-        );
+                document.getCreatedAt());
     }
 }

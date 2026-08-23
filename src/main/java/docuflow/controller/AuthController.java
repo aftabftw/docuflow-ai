@@ -22,12 +22,7 @@ public class AuthController {
     private final CustomUserDetailsService userDetailsService;
     private final JwtService jwtService;
 
-    public AuthController(
-            UserService userService,
-            AuthenticationManager authenticationManager,
-            CustomUserDetailsService userDetailsService,
-            JwtService jwtService
-    ) {
+    public AuthController(UserService userService, AuthenticationManager authenticationManager, CustomUserDetailsService userDetailsService, JwtService jwtService) {
         this.userService = userService;
         this.authenticationManager = authenticationManager;
         this.userDetailsService = userDetailsService;
@@ -35,31 +30,20 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    public User register(
-            @Valid @RequestBody RegisterRequest request
-    ) {
+    public User register(@Valid @RequestBody RegisterRequest request) {
         return userService.create(request);
     }
 
     @PostMapping("/login")
-    public LoginResponse login(
-            @Valid @RequestBody LoginRequest request
-    ) {
+    public LoginResponse login(@Valid @RequestBody LoginRequest request) {
 
-        authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(
+        authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(
                         request.email(),
-                        request.password()
-                )
-        );
+                        request.password()));
 
-        UserDetails userDetails =
-                userDetailsService.loadUserByUsername(
-                        request.email()
-                );
+        UserDetails userDetails = userDetailsService.loadUserByUsername(request.email());
 
-        String token =
-                jwtService.generateToken(userDetails);
+        String token = jwtService.generateToken(userDetails);
 
         return new LoginResponse(token);
     }
