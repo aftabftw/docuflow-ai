@@ -5,7 +5,6 @@ import docuflow.entity.OutboxEvent;
 import docuflow.entity.OutboxStatus;
 import docuflow.event.DocumentUploadedEvent;
 import docuflow.repository.OutboxEventRepository;
-import java.util.concurrent.ExecutionException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -14,7 +13,7 @@ import java.util.List;
 
 @Service
 public class OutboxPublisher {
-
+    private static final int MAX_RETRIES = 10;
     private final OutboxEventRepository outboxEventRepository;
     private final DocumentEventProducer documentEventProducer;
     private final ObjectMapper objectMapper;
@@ -28,18 +27,45 @@ public class OutboxPublisher {
     @Scheduled(fixedDelay = 1000)
     public void publishPendingEvents() {
 
-        List<OutboxEvent> events = outboxEventRepository.findTop50ByStatusOrderByCreatedAtAsc(OutboxStatus.PENDING);
+        recoverStaleEvents();
+
+        List<OutboxEvent> events = outboxEventRepository.findReadyEvents(OutboxStatus.PENDING, LocalDateTime.now(), org.springframework.data.domain.PageRequest.of(0, 50));
 
         for (OutboxEvent event : events) {
             try {
+                int claimed = outboxEventRepository.claimEvent(event.getId(), OutboxStatus.PENDING, OutboxStatus.PUBLISHING, LocalDateTime.now());
+
+                if (claimed == 0) {
+                    continue;
+                }
+
                 publish(event);
 
             } catch (Exception e) {
-                event.setRetryCount(event.getRetryCount() + 1);
+                int retryCount = event.getRetryCount() + 1;
+
+                event.setRetryCount(retryCount);
+                event.setClaimedAt(null);
+
+                if (retryCount >= MAX_RETRIES) {
+                    event.setStatus(OutboxStatus.FAILED);
+                    event.setNextRetryAt(null);
+
+                    System.err.println(
+                            "Outbox event permanently failed after "
+                                    + retryCount + " attempts: " + event.getId()
+                    );
+                } else {
+                    event.setStatus(OutboxStatus.PENDING);
+                    event.setNextRetryAt(calculateNextRetry(retryCount));
+
+                    System.err.println(
+                            "Outbox event retry " + retryCount
+                                    + " scheduled: " + event.getId()
+                    );
+                }
 
                 outboxEventRepository.save(event);
-
-                System.err.println("Failed to publish outbox event " + event.getId());
             }
         }
     }
@@ -47,7 +73,9 @@ public class OutboxPublisher {
     private void publish(OutboxEvent outboxEvent) throws Exception {
 
         if (!"DOCUMENT_UPLOADED".equals(outboxEvent.getEventType())) {
-            return;
+            throw new IllegalArgumentException(
+                    "Unsupported outbox event type: " + outboxEvent.getEventType()
+            );
         }
 
         DocumentUploadedEvent event = objectMapper.readValue(outboxEvent.getPayload(), DocumentUploadedEvent.class);
@@ -56,8 +84,33 @@ public class OutboxPublisher {
 
         outboxEvent.setStatus(OutboxStatus.PUBLISHED);
 
+        outboxEvent.setClaimedAt(null);
+
+        outboxEvent.setNextRetryAt(null);
+
         outboxEvent.setPublishedAt(LocalDateTime.now());
 
         outboxEventRepository.save(outboxEvent);
+    }
+
+    private void recoverStaleEvents() {
+
+        LocalDateTime now = LocalDateTime.now();
+
+        LocalDateTime cutoff = now.minusMinutes(5);
+
+        int recovered = outboxEventRepository.releaseStaleEvents(OutboxStatus.PUBLISHING, OutboxStatus.PENDING, cutoff, now);
+
+        if (recovered > 0) {
+
+            System.out.println("Recovered " + recovered + " stale outbox events");
+        }
+    }
+
+    private LocalDateTime calculateNextRetry(int retryCount) {
+
+        long delaySeconds = Math.min(300, (long) Math.pow(2, retryCount));
+
+        return LocalDateTime.now().plusSeconds(delaySeconds);
     }
 }

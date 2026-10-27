@@ -1,5 +1,8 @@
 package docuflow.entity;
 
 public enum OutboxStatus {
-    PENDING, PUBLISHED, FAILED
+    PENDING,
+    PUBLISHING,
+    PUBLISHED,
+    FAILED
 }

@@ -25,11 +25,14 @@ public class Document {
     @Enumerated(EnumType.STRING)
     private DocumentStatus status;
 
-    private String storagePath;
+    private String storageKey;
 
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;
+
+    @Column(length = 2000)
+    private String failureReason;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id")

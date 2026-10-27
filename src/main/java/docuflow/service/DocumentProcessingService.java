@@ -1,45 +1,32 @@
 package docuflow.service;
 
+import docuflow.event.DocumentUploadedEvent;
 import org.springframework.stereotype.Service;
 
 @Service
 public class DocumentProcessingService {
 
-    private final DocumentStatusService documentStatusService;
     private final DocumentProcessingTransactionService transactionService;
 
-    public DocumentProcessingService(DocumentStatusService documentStatusService, DocumentProcessingTransactionService transactionService) {
-        this.documentStatusService = documentStatusService;
+    public DocumentProcessingService(DocumentProcessingTransactionService transactionService) {
         this.transactionService = transactionService;
     }
 
-    public void process(Long documentId) {
-        System.out.println("Starting processing for document: " + documentId);
-
-        // Idempotency check
-        if (documentStatusService.isProcessed(documentId)) {
-            System.out.println("Document " + documentId + " already processed. Skipping.");
-            return;
-        }
-
-        documentStatusService.markProcessing(documentId);
+    public void process(DocumentUploadedEvent event) {
+        System.out.println("Starting processing for document: " + event.documentId());
 
         try {
-            transactionService.process(documentId);
+            transactionService.process(event);
 
-            documentStatusService.markProcessed(documentId);
-
-            System.out.println("Document " + documentId + " processing completed");
+            System.out.println("Document " + event.documentId() + " processing completed");
 
         } catch (Exception e) {
 
-            System.err.println("Document processing failed: " + documentId);
+            System.err.println("Document processing failed: " + event.documentId());
 
             e.printStackTrace();
 
-            documentStatusService.markFailed(documentId);
-
-            throw new RuntimeException("Document processing failed: " + documentId, e);
+            throw new RuntimeException("Document processing failed: " + event.documentId(), e);
         }
     }
 }

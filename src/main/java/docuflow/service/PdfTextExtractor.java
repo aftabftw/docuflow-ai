@@ -6,12 +6,17 @@ import org.apache.pdfbox.text.PDFTextStripper;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
-import java.nio.file.Path;
+import java.io.InputStream;
 
 @Service
 public class PdfTextExtractor {
-    public String extract(Path path) throws IOException {
-        try (PDDocument document = Loader.loadPDF(path.toFile())) {
+
+    public String extract(InputStream inputStream) throws IOException {
+
+        byte[] pdfBytes = inputStream.readAllBytes();
+
+        try (PDDocument document = Loader.loadPDF(pdfBytes)) {
+
             PDFTextStripper stripper = new PDFTextStripper();
             return stripper.getText(document);
         }
